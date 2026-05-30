@@ -1,0 +1,124 @@
+using System;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace MovieSearch
+{
+    class Program
+    {
+        static async Task Main()
+        {
+            string apiKey = "4f3f8cf0";
+
+            Console.Write("Введите название фильма: ");
+            string keyword = Console.ReadLine();
+
+            int currentPage = 1;
+            bool needNextPage = true;
+
+            while (needNextPage == true)
+            {
+                string url = "http://www.omdbapi.com/?apikey=" + apiKey + "&s=" + Uri.EscapeDataString(keyword) + "&page=" + currentPage;
+
+                HttpClient client = new HttpClient();
+                string jsonAnswer = await client.GetStringAsync(url);
+
+                JsonDocument document = JsonDocument.Parse(jsonAnswer);
+                JsonElement root = document.RootElement;
+
+                JsonElement responseField = root.GetProperty("Response");
+                string responseValue = responseField.GetString();
+
+                if (responseValue == "True")
+                {
+                    JsonElement totalResultsField = root.GetProperty("totalResults");
+                    string totalResultsString = totalResultsField.GetString();
+                    int totalResults = Convert.ToInt32(totalResultsString);
+
+                    int totalPages = totalResults / 10;
+                    if (totalResults % 10 != 0)
+                    {
+                        totalPages = totalPages + 1;
+                    }
+
+                    JsonElement searchArray = root.GetProperty("Search");
+
+                    Console.WriteLine();
+                    Console.WriteLine("--- Страница " + currentPage + " из " + totalPages + " (всего фильмов: " + totalResults + ") ---");
+                    Console.WriteLine();
+
+                    for (int i = 0; i < searchArray.GetArrayLength(); i++)
+                    {
+                        JsonElement oneMovie = searchArray[i];
+                        string title = oneMovie.GetProperty("Title").GetString();
+                        string year = oneMovie.GetProperty("Year").GetString();
+                        Console.WriteLine((i + 1) + ". " + title + " (" + year + ")");
+                    }
+
+                    if (currentPage < totalPages)
+                    {
+                        Console.WriteLine();
+                        Console.Write("Нажмите N для следующей страницы или Enter, чтобы выбрать фильм: ");
+                        string userInput = Console.ReadLine();
+
+                        if (userInput == "N" || userInput == "n")
+                        {
+                            currentPage = currentPage + 1;
+                            continue;
+                        }
+                    }
+
+                    Console.WriteLine();
+                    Console.Write("Введите номер фильма, чтобы узнать подробности (или Enter для выхода): ");
+                    string choiceInput = Console.ReadLine();
+
+                    int choiceNumber = 0;
+                    bool isNumber = int.TryParse(choiceInput, out choiceNumber);
+
+                    if (isNumber == true && choiceNumber >= 1 && choiceNumber <= searchArray.GetArrayLength())
+                    {
+                        JsonElement selectedMovie = searchArray[choiceNumber - 1];
+                        string imdbID = selectedMovie.GetProperty("imdbID").GetString();
+
+                        string detailUrl = "http://www.omdbapi.com/?apikey=" + apiKey + "&i=" + imdbID + "&plot=full";
+
+                        HttpClient detailClient = new HttpClient();
+                        string detailJson = await detailClient.GetStringAsync(detailUrl);
+                      
+
+                        JsonDocument detailDocument = JsonDocument.Parse(detailJson);
+                        JsonElement detailRoot = detailDocument.RootElement;
+
+                        Console.WriteLine();
+                        Console.WriteLine("=== ПОДРОБНОСТИ ===");
+                        Console.WriteLine("Название: " + detailRoot.GetProperty("Title").GetString());
+                        Console.WriteLine("Год: " + detailRoot.GetProperty("Year").GetString());
+                        Console.WriteLine("Режиссёр: " + detailRoot.GetProperty("Director").GetString());
+                        Console.WriteLine("Актёры: " + detailRoot.GetProperty("Actors").GetString());
+                        Console.WriteLine("Рейтинг IMDb: " + detailRoot.GetProperty("imdbRating").GetString());
+                        Console.WriteLine("Сюжет: " + detailRoot.GetProperty("Plot").GetString());
+
+
+                    }
+
+                    needNextPage = false;
+                 
+                }
+                else
+                {
+                    JsonElement errorField = root.GetProperty("Error");
+                    string errorMessage = errorField.GetString();
+                    Console.WriteLine("Ошибка: " + errorMessage);
+
+                    needNextPage = false;
+                   
+                }
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("Нажмите любую клавишу для выхода...");
+            Console.ReadKey();
+        }
+    }
+}
